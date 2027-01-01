@@ -1,5 +1,10 @@
 import type { GarmentComponentSpec, GarmentManifest, JobType, PersonCategory } from '@/types/mireva';
-import { supabase } from './supabase';
+import {
+  isSupabaseConfigured,
+  supabase,
+  SUPABASE_PUBLISHABLE_KEY,
+  SUPABASE_URL,
+} from './supabase';
 
 export interface AIGatewayHealth {
   configured: boolean;
@@ -126,19 +131,23 @@ export async function invokeMirevaAI(payload: {
     };
   }
 
-  const supabaseUrl =
-    import.meta.env.VITE_SUPABASE_URL || 'https://ecuzkxkprmjhkesczccp.supabase.co';
-  const publishableKey =
-    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-    'sb_publishable_Z7cA3CldyWWrf5qNMHt-pw_r1LhIQQi';
+  if (!isSupabaseConfigured) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'SUPABASE_NOT_CONFIGURED',
+      error:
+        'Supabase environment variables (VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY) are not configured.',
+    };
+  }
 
   try {
-    const res = await fetch(`${supabaseUrl}/functions/v1/mireva-ai-gateway`, {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/mireva-ai-gateway`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${accessToken}`,
-        apikey: publishableKey,
+        apikey: SUPABASE_PUBLISHABLE_KEY,
       },
       body: JSON.stringify(payload),
     });

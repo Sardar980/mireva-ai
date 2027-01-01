@@ -1,24 +1,35 @@
 import { createClient } from '@supabase/supabase-js';
 import type { PhotoQualityReport } from '@/types/mireva';
 
-const supabaseUrl =
-  import.meta.env.VITE_SUPABASE_URL || 'https://ecuzkxkprmjhkesczccp.supabase.co';
-const supabasePublishableKey =
+export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+export const SUPABASE_PUBLISHABLE_KEY = (
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-  'sb_publishable_Z7cA3CldyWWrf5qNMHt-pw_r1LhIQQi';
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  ''
+).trim();
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey);
+export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
 export const isGoogleOAuthConfigured =
   import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === 'true';
 
-export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: true,
-    storageKey: 'mireva-ai-auth-session',
-  },
-});
+if (!isSupabaseConfigured && typeof console !== 'undefined') {
+  console.error(
+    '[MIRÉVA AI] Missing Supabase environment variables: set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.'
+  );
+}
+
+export const supabase = createClient(
+  SUPABASE_URL || 'https://unconfigured.invalid',
+  SUPABASE_PUBLISHABLE_KEY || 'unconfigured-publishable-key',
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      storageKey: 'mireva-ai-auth-session',
+    },
+  }
+);
 
 export const ALLOWED_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
