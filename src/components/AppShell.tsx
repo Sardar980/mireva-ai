@@ -26,6 +26,7 @@ import {
   LogIn,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { CreatorSignature } from './CreatorSignature';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -196,10 +197,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {t('signIn')} / {t('signUp')}
             </Link>
           )}
-          <div className="text-center text-[10px] tracking-[0.06em] text-[#7E766A]">
-            <p>{t('createdBy')}</p>
-            <p className="text-[#9E8B63]">{t('studioName')}</p>
-          </div>
         </div>
       </aside>
 
@@ -284,16 +281,53 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
 
-        {/* Subtle Luxury Footer */}
-        <footer className="hidden lg:block border-t border-white/[0.06] px-8 py-5 text-xs text-[#857C70]">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="font-editorial tracking-[0.16em] text-[#D4AE60] font-semibold">MIRÉVA AI</span>
-              <span>— {t('tagline')}</span>
+        {/* Full Luxury Editorial Footer + Centered Designer Signature */}
+        <footer className="border-t border-[#D4AE60]/15 bg-gradient-to-b from-[#0C0C10] to-[#070709] px-5 pt-10 pb-24 lg:px-8 lg:pb-10 text-xs text-[#9C9386]">
+          <div className="max-w-7xl mx-auto">
+            <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-3">
+                <BrandMark size="sm" showTagline />
+                <p className="text-[11px] leading-relaxed text-[#8E8578]">
+                  International luxury AI fashion atelier built for photorealistic virtual try-on, Pakistani unstitched fabric tailoring, private digital wardrobes, and editorial styling.
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#D4AE60]">
+                  Couture Studios
+                </p>
+                <ul className="space-y-1.5 text-[11px]">
+                  <li><Link to="/try-on" className="hover:text-[#F0D9A7] transition">Guided Virtual Try-On</Link></li>
+                  <li><Link to="/fabric-studio" className="hover:text-[#F0D9A7] transition">Unstitched Fabric Studio</Link></li>
+                  <li><Link to="/photoshoot" className="hover:text-[#F0D9A7] transition">Wallpaper &amp; Photoshoot Studio</Link></li>
+                  <li><Link to="/prompt-studio" className="hover:text-[#F0D9A7] transition">AI Prompt Builder</Link></li>
+                </ul>
+              </div>
+
+              <div className="space-y-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#D4AE60]">
+                  Atelier Ecosystem
+                </p>
+                <ul className="space-y-1.5 text-[11px]">
+                  <li><Link to="/wardrobe" className="hover:text-[#F0D9A7] transition">My Digital Wardrobe</Link></li>
+                  <li><Link to="/stylist" className="hover:text-[#F0D9A7] transition">AI Personal Stylist</Link></li>
+                  <li><Link to="/catalogue" className="hover:text-[#F0D9A7] transition">Luxury Fashion Catalogue</Link></li>
+                  <li><Link to="/editorial" className="hover:text-[#F0D9A7] transition">Editorial &amp; Style Guides</Link></li>
+                </ul>
+              </div>
+
+              <div className="space-y-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#D4AE60]">
+                  Privacy &amp; Security
+                </p>
+                <p className="text-[11px] leading-relaxed text-[#8E8578]">
+                  Personal photographs, unstitched fabrics, and AI outputs are stored in private Row-Level-Security buckets with time-limited signed URLs. Never fabricated, never shared publicly without consent.
+                </p>
+              </div>
             </div>
-            <div>
-              {t('createdBy')} • <span className="text-[#C8B9A3]">{t('studioName')}</span>
-            </div>
+
+            {/* Absolute Bottom Center Couture Designer Signature */}
+            <CreatorSignature />
           </div>
         </footer>
       </div>
@@ -345,9 +379,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   })}
                 </div>
               ))}
-            </div>
-            <div className="border-t border-white/[0.07] p-4 text-center text-[10px] text-[#8E8578]">
-              {t('createdBy')} • {t('studioName')}
             </div>
           </div>
         </div>

@@ -167,3 +167,86 @@ html[dir='rtl'] .font-editorial {
   background-size: 200% 100%;
   animation: shimmer 1.8s infinite linear;
 }
+
+/* Subtle 3D-inspired luxury depth cards */
+.atelier-card-3d {
+  background:
+    radial-gradient(ellipse 90% 65% at 20% 0%, rgba(212, 174, 96, 0.12), transparent 58%),
+    linear-gradient(155deg, rgba(26, 25, 31, 0.94) 0%, rgba(12, 12, 16, 0.98) 100%);
+  border: 1px solid rgba(212, 174, 96, 0.24);
+  box-shadow:
+    0 26px 65px -28px rgba(0, 0, 0, 0.9),
+    0 1px 0 rgba(244, 224, 176, 0.12) inset,
+    0 -1px 0 rgba(0, 0, 0, 0.65) inset;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease, box-shadow 0.35s ease;
+}
+
+.atelier-card-3d:hover {
+  transform: translateY(-3px);
+  border-color: rgba(226, 195, 126, 0.42);
+  box-shadow:
+    0 32px 75px -26px rgba(0, 0, 0, 0.95),
+    0 0 36px -14px rgba(212, 174, 96, 0.22),
+    0 1px 0 rgba(244, 224, 176, 0.2) inset;
+}
+
+/* Luxury Designer Signature — 3D Embossed Champagne Gold & Animated Metallic Sheen */
+@keyframes coutureSheen {
+  0% { background-position: -180% 50%; }
+  50% { background-position: 180% 50%; }
+  100% { background-position: 180% 50%; }
+}
+
+.couture-signature-name {
+  background-image: linear-gradient(
+    105deg,
+    #a87e34 0%,
+    #d4ae60 22%,
+    #fff3d1 46%,
+    #f3dca3 54%,
+    #c69a47 78%,
+    #9f762f 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.85)) drop-shadow(0 6px 18px rgba(212, 174, 96, 0.24));
+  animation: coutureSheen 6.5s ease-in-out infinite;
+}
+
+.couture-signature-house {
+  background-image: linear-gradient(
+    90deg,
+    #c8b594 0%,
+    #f2dfb5 50%,
+    #c8b594 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.8));
+  animation: coutureSheen 8s ease-in-out infinite;
+}
+
+@keyframes coutureOrbit {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.couture-loader-ring {
+  border: 2px solid rgba(212, 174, 96, 0.16);
+  border-top-color: #e2c37e;
+  border-right-color: rgba(240, 217, 167, 0.55);
+  animation: coutureOrbit 1.35s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .couture-signature-name,
+  .couture-signature-house,
+  .skeleton-luxury,
+  .couture-loader-ring {
+    animation: none !important;
+  }
+}

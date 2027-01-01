@@ -179,12 +179,12 @@ export function HomePage() {
               <span>·</span>
               <span>English &amp; اردو RTL</span>
               <span>·</span>
-              <span>{t('createdBy')} • {t('studioName')}</span>
+              <span>12 Luxury Editorial Scenes</span>
             </div>
           </div>
 
           <div className="hidden lg:block lg:col-span-4">
-            <div className="atelier-card-gold rounded-2xl p-4 space-y-3">
+            <div className="atelier-card-3d rounded-2xl p-4 space-y-3">
               <img
                 src="/assets/catalogue/unstitched-fabric.webp"
                 alt="Pakistani Unstitched Couture Flat-lay"
@@ -198,7 +198,7 @@ export function HomePage() {
                   Unstitched Fabric → Stitched Preview
                 </p>
                 <p className="text-xs text-[#C8B9A3]">
-                  Map front, back, sleeve, trouser, dupatta, borders &amp; neckline motifs with complete 3-piece validation.
+                  Map shirt, trouser, dupatta, waistcoat, borders &amp; neckline motifs into realistic finished couture.
                 </p>
               </div>
             </div>

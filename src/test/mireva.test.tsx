@@ -9,6 +9,9 @@ import { OFFLINE_FALLBACK_CATALOGUE, CATALOGUE_CATEGORIES } from '@/data/fallbac
 import { AuthPage } from '@/pages/AuthPage';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { AuthProvider } from '@/contexts/AuthContext';
+import { buildCouturePrompt, countWords } from '@/lib/promptBuilder';
+import { LUXURY_WALLPAPERS } from '@/data/wallpapers';
+import { CreatorSignature } from '@/components/CreatorSignature';
 
 beforeEach(() => {
   localStorage.clear();
@@ -123,5 +126,46 @@ describe('MIRÉVA AI Core Verification Suite', () => {
 
     expect(await screen.findByText(/Sign In to Access Your Private Atelier/i)).toBeInTheDocument();
     expect(screen.queryByText('PRIVATE_WARDROBE_SECRET')).not.toBeInTheDocument();
+  });
+
+  it('automatically constructs detailed unstitched fabric couture prompts with identity lock and word count', () => {
+    const prompt = buildCouturePrompt({
+      personCategory: 'women',
+      isUnstitchedMode: true,
+      hasPersonalPhoto: true,
+      components: [
+        { slot: 'shirt', label: 'Shirt Fabric', category: 'Unstitched Fabric', required: true, sourceUrl: '/s.webp', color: 'Emerald', status: 'ready' },
+        { slot: 'trouser', label: 'Trouser Fabric', category: 'Unstitched Fabric', required: true, sourceUrl: '/t.webp', status: 'ready' },
+      ],
+      tailoring: {
+        shirtStyle: 'Straight Kameez',
+        neckline: 'Embroidered V-Slit',
+        trouserStyle: 'Cigarette Pants',
+      },
+      backdropName: 'Traditional Pakistani Haveli',
+      occasion: 'Eid',
+    });
+
+    expect(prompt).toMatch(/preserving the subject's exact facial identity/i);
+    expect(prompt).toMatch(/RAW UNSTITCHED FABRIC/i);
+    expect(prompt).toMatch(/Straight Kameez/i);
+    expect(prompt).toMatch(/Traditional Pakistani Haveli/i);
+    expect(countWords(prompt)).toBeGreaterThan(30);
+  });
+
+  it('provides 12 curated luxury wallpaper scenes with unique IDs and valid local assets', () => {
+    expect(LUXURY_WALLPAPERS.length).toBeGreaterThanOrEqual(12);
+    const ids = new Set(LUXURY_WALLPAPERS.map((w) => w.id));
+    expect(ids.size).toBe(LUXURY_WALLPAPERS.length);
+    for (const wp of LUXURY_WALLPAPERS) {
+      expect(wp.image.startsWith('/assets/')).toBe(true);
+    }
+  });
+
+  it('renders the centered luxury CreatorSignature with exact required wording', () => {
+    render(<CreatorSignature />);
+    expect(screen.getByText('DESIGNED & CREATED BY')).toBeInTheDocument();
+    expect(screen.getByText('SARDAR MOBEEN')).toBeInTheDocument();
+    expect(screen.getByText('MOBEEN DIGITAL SOLUTIONS')).toBeInTheDocument();
   });
 });

@@ -8,13 +8,25 @@ import {
 
 export interface AIGatewayHealth {
   configured: boolean;
+  chatConfigured?: boolean;
+  imageGenerationConfigured?: boolean;
   activeProvider: string;
+  activeImageProvider?: string;
+  activeImageModel?: string | null;
+  maxVariations?: number;
   providers: {
     gemini: boolean;
     openai: boolean;
     fal: boolean;
     replicate: boolean;
   };
+}
+
+export interface GeneratedVariation {
+  storagePath: string;
+  signedUrl: string;
+  mimeType: string;
+  bytes: number;
 }
 
 export interface AIGatewayResponse {
@@ -26,6 +38,12 @@ export interface AIGatewayResponse {
   model?: string;
   reply?: string;
   outputImageUrl?: string;
+  outputStoragePath?: string;
+  variations?: GeneratedVariation[];
+  referenceCount?: number;
+  creditsCharged?: number;
+  latencyMs?: number;
+  creditsBalance?: number;
   error?: string;
   missingCredentials?: string[];
   setupInstructions?: string;
@@ -56,11 +74,14 @@ export function validateGarmentManifest(
 
 export async function checkAIGatewayHealth(): Promise<AIGatewayHealth> {
   try {
-    const { data, error } = await supabase.functions.invoke('mireva-ai-gateway', {
-      body: { action: 'health' },
-    });
-    if (!error && data && typeof data.configured === 'boolean') {
-      return data as AIGatewayHealth;
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (sessionData.session?.access_token) {
+      const { data, error } = await supabase.functions.invoke('mireva-ai-gateway', {
+        body: { action: 'health' },
+      });
+      if (!error && data && typeof data.configured === 'boolean') {
+        return data as AIGatewayHealth;
+      }
     }
   } catch {
     // Fallback to Vercel /api/health
@@ -70,9 +91,14 @@ export async function checkAIGatewayHealth(): Promise<AIGatewayHealth> {
     const res = await fetch('/api/health');
     if (res.ok) {
       const json = await res.json();
+      const configured = Boolean(json.aiConfigured);
       return {
-        configured: Boolean(json.aiConfigured),
-        activeProvider: json.aiConfigured ? 'configured' : 'unconfigured',
+        configured,
+        chatConfigured: Boolean(json.providers?.gemini || json.providers?.openai),
+        imageGenerationConfigured: configured,
+        activeProvider: configured ? 'configured' : 'unconfigured',
+        activeImageProvider: configured ? 'configured' : 'unconfigured',
+        maxVariations: 2,
         providers: json.providers || { gemini: false, openai: false, fal: false, replicate: false },
       };
     }
@@ -82,18 +108,30 @@ export async function checkAIGatewayHealth(): Promise<AIGatewayHealth> {
 
   return {
     configured: false,
+    chatConfigured: false,
+    imageGenerationConfigured: false,
     activeProvider: 'unconfigured',
+    activeImageProvider: 'unconfigured',
+    maxVariations: 2,
     providers: { gemini: false, openai: false, fal: false, replicate: false },
   };
 }
 
 export async function invokeMirevaAI(payload: {
   action: JobType | 'assistant_chat';
+  jobId?: string;
   personCategory?: PersonCategory;
   sourcePhotoPath?: string | null;
+  backdropStoragePath?: string | null;
+  backdropImageUrl?: string | null;
+  backdropPreset?: string | null;
   garmentManifest?: GarmentManifest;
   tailoringConfig?: Record<string, unknown>;
-  backdropPreset?: string | null;
+  fashionCategory?: string;
+  occasion?: string;
+  lightingStyle?: string;
+  cameraComposition?: string;
+  variations?: number;
   prompt?: string;
   language?: 'en' | 'ur' | 'roman_ur';
   conversationId?: string;

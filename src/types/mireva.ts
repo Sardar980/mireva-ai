@@ -84,6 +84,9 @@ export interface GarmentComponentSpec {
   print?: string;
   embroidery?: string;
   border?: string;
+  isUnstitched?: boolean;
+  fileSizeBytes?: number;
+  dimensions?: { width: number; height: number };
   status: 'missing' | 'ready';
 }
 
@@ -104,6 +107,7 @@ export interface TailoringConfig {
   hem: string;
   trouserStyle: string;
   dupattaStyle: string;
+  waistcoatStyle?: string;
   embroideryPlacement: string;
   borderPlacement: string;
   colorCombination: string;
