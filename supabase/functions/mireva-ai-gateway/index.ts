@@ -78,17 +78,46 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
   });
 }
 
-function getConfiguredProviders() {
+function getGeminiApiKey(): string {
+  return (
+    Deno.env.get("GEMINI_API_KEY")?.trim() ||
+    Deno.env.get("GOOGLE_API_KEY")?.trim() ||
+    Deno.env.get("GOOGLE_GENERATIVE_AI_API_KEY")?.trim() ||
+    ""
+  );
+}
+
+function getKeyDiagnostics() {
   return {
-    gemini: Boolean(Deno.env.get("GEMINI_API_KEY")),
-    openai: Boolean(Deno.env.get("OPENAI_API_KEY")),
-    fal: Boolean(Deno.env.get("FAL_KEY")),
-    replicate: Boolean(Deno.env.get("REPLICATE_API_TOKEN")),
+    GEMINI_API_KEY: Boolean(Deno.env.get("GEMINI_API_KEY")?.trim()),
+    GOOGLE_API_KEY: Boolean(Deno.env.get("GOOGLE_API_KEY")?.trim()),
+    GOOGLE_GENERATIVE_AI_API_KEY: Boolean(Deno.env.get("GOOGLE_GENERATIVE_AI_API_KEY")?.trim()),
+    OPENAI_API_KEY: Boolean(Deno.env.get("OPENAI_API_KEY")?.trim()),
+    FAL_KEY: Boolean(Deno.env.get("FAL_KEY")?.trim()),
+    REPLICATE_API_TOKEN: Boolean(Deno.env.get("REPLICATE_API_TOKEN")?.trim()),
   };
 }
 
+function getConfiguredProviders() {
+  return {
+    gemini: Boolean(getGeminiApiKey()),
+    openai: Boolean(Deno.env.get("OPENAI_API_KEY")?.trim()),
+    fal: Boolean(Deno.env.get("FAL_KEY")?.trim()),
+    replicate: Boolean(Deno.env.get("REPLICATE_API_TOKEN")?.trim()),
+  };
+}
+
+const DEFAULT_GEMINI_IMAGE_MODELS = [
+  "gemini-2.5-flash-image",
+  "gemini-3.1-flash-image",
+  "gemini-3.1-flash-lite-image",
+  "gemini-nano-banana-2.1",
+  "gemini-nano-banana-3",
+];
+
 function resolveProviders() {
   const providers = getConfiguredProviders();
+  const keyDiagnostics = getKeyDiagnostics();
   const preferred = (Deno.env.get("MIREVA_AI_PROVIDER") || "").trim().toLowerCase();
 
   const pick = (order: Array<keyof typeof providers>) => {
@@ -105,7 +134,12 @@ function resolveProviders() {
   const activeImageProvider = pick(["gemini", "openai", "fal", "replicate"]);
   const activeProvider = activeImageProvider !== "unconfigured" ? activeImageProvider : activeChatProvider;
 
-  const geminiImageModel = (Deno.env.get("MIREVA_GEMINI_IMAGE_MODEL") || "gemini-2.5-flash-image").trim();
+  const configuredGeminiModel = (Deno.env.get("MIREVA_GEMINI_IMAGE_MODEL") || "").trim();
+  const geminiImageModels = configuredGeminiModel
+    ? [configuredGeminiModel, ...DEFAULT_GEMINI_IMAGE_MODELS.filter((m) => m !== configuredGeminiModel)]
+    : DEFAULT_GEMINI_IMAGE_MODELS;
+  const geminiImageModel = geminiImageModels[0];
+  const geminiChatModel = (Deno.env.get("MIREVA_GEMINI_CHAT_MODEL") || "gemini-3.5-flash-lite").trim();
   const openaiImageModel = (Deno.env.get("MIREVA_OPENAI_IMAGE_MODEL") || "gpt-image-1").trim();
 
   const activeImageModel =
@@ -121,11 +155,14 @@ function resolveProviders() {
 
   return {
     providers,
+    keyDiagnostics,
     activeProvider,
     activeChatProvider,
     activeImageProvider,
     activeImageModel,
     geminiImageModel,
+    geminiImageModels,
+    geminiChatModel,
     openaiImageModel,
   };
 }
@@ -223,7 +260,7 @@ async function fetchWithRetry(
     try {
       const res = await fetch(url, { ...init, signal: controller.signal });
       clearTimeout(timer);
-      if (attempt < maxRetries && [429, 502, 503, 504].includes(res.status)) {
+      if (attempt < maxRetries && [502, 503, 504].includes(res.status)) {
         await new Promise((r) => setTimeout(r, 1400 * (attempt + 1)));
         continue;
       }
@@ -379,15 +416,25 @@ function buildMasterCoutureInstruction(
 async function generateWithGemini(
   prompt: string,
   refs: ReferenceImage[],
-  model: string,
+  models: string[],
   variations: number
 ): Promise<GeneratedImageAsset[]> {
-  const apiKey = Deno.env.get("GEMINI_API_KEY")!;
+  const apiKey = getGeminiApiKey();
   const outputs: GeneratedImageAsset[] = [];
   const count = Math.min(Math.max(variations, 1), 2);
+  const candidateModels = models.length > 0 ? models : DEFAULT_GEMINI_IMAGE_MODELS;
 
   for (let v = 0; v < count; v++) {
-    const parts: Array<Record<string, unknown>> = [];
+    const variationHint =
+      count > 1
+        ? `\nVariation ${v + 1} of ${count}: preserve identical subject face and exact fabric/garment design with subtle editorial lighting nuance.`
+        : "";
+
+    const parts: Array<Record<string, unknown>> = [
+      {
+        text: `GENERATE A NEW PHOTOREALISTIC EDITED FASHION IMAGE (do NOT return the unedited source photo).\n${prompt}${variationHint}`,
+      },
+    ];
     for (const ref of refs) {
       parts.push({ text: `Reference (${ref.role} — ${ref.label}):` });
       parts.push({
@@ -397,45 +444,91 @@ async function generateWithGemini(
         },
       });
     }
-    const variationHint =
-      count > 1 ? `\nVariation ${v + 1} of ${count}: maintain identical subject face and exact fabric/garment design with subtle natural lighting nuance.` : "";
-    parts.push({ text: `${prompt}${variationHint}` });
 
-    const res = await fetchWithRetry(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts }],
-          generationConfig: {
-            responseModalities: ["IMAGE", "TEXT"],
-          },
-        }),
-      }
-    );
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`Gemini Image API returned HTTP ${res.status}: ${errText.slice(0, 260)}`);
-    }
-
-    const data = await res.json();
-    const candidateParts = data?.candidates?.[0]?.content?.parts || [];
     let foundImg: GeneratedImageAsset | null = null;
-    for (const part of candidateParts) {
-      const inline = part?.inlineData || part?.inline_data;
-      if (inline?.data) {
-        const bytes = base64ToBytes(inline.data);
-        const mimeType = detectImageMime(bytes, inline.mimeType || inline.mime_type || "image/png");
-        foundImg = { bytes, mimeType, provider: "gemini", model };
-        break;
+    const errors: string[] = [];
+    let quotaHitCount = 0;
+
+    for (const model of candidateModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+      const callModel = async (includeImageConfig: boolean) => {
+        const generationConfig: Record<string, unknown> = {
+          responseModalities: ["IMAGE", "TEXT"],
+        };
+        if (includeImageConfig) {
+          generationConfig.imageConfig = { aspectRatio: "3:4" };
+        }
+        return fetchWithRetry(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts }],
+            generationConfig,
+          }),
+        });
+      };
+
+      let res = await callModel(true);
+      if (res.status === 400) {
+        const errBody = await res.text().catch(() => "");
+        if (errBody.toLowerCase().includes("imageconfig") || errBody.toLowerCase().includes("aspectratio")) {
+          res = await callModel(false);
+        } else {
+          errors.push(`${model} HTTP 400: ${errBody.slice(0, 180)}`);
+          continue;
+        }
+      }
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        const compactMsg = errText.replace(/\s+/g, " ").slice(0, 220);
+        const summary = `${model} HTTP ${res.status}: ${compactMsg}`;
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(`PROVIDER_AUTH_FAILED: Gemini API key rejected (${summary})`);
+        }
+        if (res.status === 429) {
+          quotaHitCount++;
+        }
+        errors.push(summary);
+        continue;
+      }
+
+      const data = await res.json();
+      const candidateParts = data?.candidates?.[0]?.content?.parts || [];
+      for (const part of candidateParts) {
+        const inline = part?.inlineData || part?.inline_data;
+        if (inline?.data) {
+          const bytes = base64ToBytes(inline.data);
+          const mimeType = detectImageMime(bytes, inline.mimeType || inline.mime_type || "image/png");
+          foundImg = { bytes, mimeType, provider: "gemini", model };
+          break;
+        }
+      }
+
+      if (foundImg) break;
+
+      const blockReason =
+        data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || "no_image_returned";
+      errors.push(`${model} returned no image (${blockReason})`);
+      if (blockReason === "IMAGE_SAFETY" || blockReason === "SAFETY") {
+        throw new Error(`Gemini safety filter blocked image generation (${blockReason}).`);
       }
     }
 
     if (!foundImg) {
-      const blockReason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || "no_image_returned";
-      throw new Error(`Gemini returned no image output (${blockReason}). Verify model '${model}' supports image generation.`);
+      if (quotaHitCount > 0) {
+        const modelSummary = errors
+          .map((e) => e.split(":")[0]?.trim() || e.slice(0, 60))
+          .join(", ");
+        throw new Error(
+          `PROVIDER_QUOTA_EXCEEDED: Google AI Studio returned HTTP 429 (quota exceeded / limit 0 on free tier) across all Gemini image-generation models [${modelSummary}]. Enable Pay-as-you-go billing on your Google AI Studio project or add OPENAI_API_KEY / FAL_KEY.`
+        );
+      }
+      throw new Error(`Gemini Image API failed across models [${candidateModels.join(", ")}]: ${errors.join(" | ")}`);
     }
     outputs.push(foundImg);
   }
@@ -653,11 +746,15 @@ Deno.serve(async (req: Request) => {
       activeImageProvider: envState.activeImageProvider,
       activeImageModel: envState.activeImageModel,
       providers: envState.providers,
+      keyDiagnostics: envState.keyDiagnostics,
       maxVariations: envState.activeImageProvider === "replicate" ? 1 : 2,
     });
   }
 
   const startMs = Date.now();
+  let adminClientRef: ReturnType<typeof createClient> | null = null;
+  let authUserId: string | null = null;
+  let parsedPayload: GatewayPayload | null = null;
 
   try {
     const authHeader = req.headers.get("Authorization");
@@ -679,8 +776,10 @@ Deno.serve(async (req: Request) => {
     if (authError || !user) {
       return jsonResponse({ code: "UNAUTHORIZED", error: "Unauthorized session. Please sign in again." }, 401);
     }
+    authUserId = user.id;
 
     const payload = (await req.json()) as GatewayPayload;
+    parsedPayload = payload;
 
     if (payload.action === "health") {
       return jsonResponse({
@@ -692,11 +791,13 @@ Deno.serve(async (req: Request) => {
         activeImageProvider: envState.activeImageProvider,
         activeImageModel: envState.activeImageModel,
         providers: envState.providers,
+        keyDiagnostics: envState.keyDiagnostics,
         maxVariations: envState.activeImageProvider === "replicate" ? 1 : 2,
       });
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
+    adminClientRef = adminClient;
 
     // Rate limit check: max 30 AI requests per user per hour
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -765,12 +866,15 @@ Deno.serve(async (req: Request) => {
       let modelUsed = "";
 
       if (envState.activeChatProvider === "gemini") {
-        modelUsed = "gemini-2.5-flash";
+        modelUsed = envState.geminiChatModel;
         const geminiRes = await fetchWithRetry(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelUsed}:generateContent?key=${encodeURIComponent(Deno.env.get("GEMINI_API_KEY")!)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelUsed)}:generateContent`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": getGeminiApiKey(),
+            },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
               contents: (payload.messages || []).map((m) => ({
@@ -784,7 +888,7 @@ Deno.serve(async (req: Request) => {
         );
         if (!geminiRes.ok) {
           const errText = await geminiRes.text().catch(() => "");
-          throw new Error(`Gemini Chat API returned HTTP ${geminiRes.status}: ${errText.slice(0, 200)}`);
+          throw new Error(`Gemini Chat API (${modelUsed}) returned HTTP ${geminiRes.status}: ${errText.slice(0, 200)}`);
         }
         const data = await geminiRes.json();
         replyText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
@@ -949,7 +1053,7 @@ Deno.serve(async (req: Request) => {
       generatedAssets = await generateWithGemini(
         masterPrompt,
         refs,
-        envState.geminiImageModel,
+        envState.geminiImageModels,
         requestedVariations
       );
     } else if (envState.activeImageProvider === "openai") {
@@ -1066,12 +1170,58 @@ Deno.serve(async (req: Request) => {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "AI gateway request failed";
+    const isQuota = message.startsWith("PROVIDER_QUOTA_EXCEEDED");
+    const isAuth = message.startsWith("PROVIDER_AUTH_FAILED");
+    const isTimeout = message.toLowerCase().includes("abort") || message.toLowerCase().includes("timed out");
+    const errorCode = isQuota
+      ? "PROVIDER_QUOTA_EXCEEDED"
+      : isAuth
+        ? "PROVIDER_AUTH_FAILED"
+        : isTimeout
+          ? "PROVIDER_TIMEOUT"
+          : "GATEWAY_ERROR";
+
+    if (adminClientRef && authUserId && parsedPayload) {
+      try {
+        if (parsedPayload.jobId) {
+          await adminClientRef
+            .from("mireva_tryon_jobs")
+            .update({
+              status: "failed",
+              provider_used: envState.activeImageProvider,
+              error_message: message.slice(0, 1000),
+              credits_charged: 0,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", parsedPayload.jobId)
+            .eq("user_id", authUserId);
+        }
+        await adminClientRef.from("mireva_ai_usage_logs").insert({
+          user_id: authUserId,
+          feature: parsedPayload.action,
+          provider: parsedPayload.action === "assistant_chat" ? envState.activeChatProvider : envState.activeImageProvider,
+          model: parsedPayload.action === "assistant_chat" ? envState.geminiChatModel : envState.activeImageModel,
+          status: isQuota ? "quota_exceeded" : "failed",
+          credits_used: 0,
+          latency_ms: Date.now() - startMs,
+          error_code: errorCode,
+        });
+      } catch {
+        // Non-blocking audit persistence
+      }
+    }
+
     return jsonResponse(
       {
-        code: message.toLowerCase().includes("abort") ? "PROVIDER_TIMEOUT" : "GATEWAY_ERROR",
+        code: errorCode,
         error: message,
+        setupInstructions: isQuota
+          ? "Enable Pay-as-you-go billing on your Google AI Studio project (https://aistudio.google.com/apikey) so Gemini native image-generation models have non-zero quota, or configure OPENAI_API_KEY / FAL_KEY in Supabase Edge Function Secrets."
+          : isAuth
+            ? "Verify your GEMINI_API_KEY in Supabase Dashboard → Project rkqufoovcwnjgltrmooo → Edge Functions → Secrets."
+            : undefined,
       },
-      message.toLowerCase().includes("abort") ? 504 : 500
+      isQuota ? 429 : isAuth ? 502 : isTimeout ? 504 : 500
     );
   }
 });
